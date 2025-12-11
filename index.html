@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <title>Commit-Reveal Voting DApp</title>
+  <link rel="stylesheet" href="style.css" />
+  <!-- 請確認有載入 ethers v6 CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.2/ethers.umd.min.js"></script>
+</head>
+<body>
+  <div class="app-container">
+    <header>
+      <h1>Commit-Reveal Voting DApp</h1>
+      <button id="connectBtn">連接 MetaMask</button>
+      <div id="account" class="account-label">尚未連接</div>
+    </header>
+
+    <!-- BLOCK1 選擇/建立 Voting 合約（透過 Factory） -->
+    <section class="card">
+      <h2>VotingFactory 控制台（建立 / 選擇投票）</h2>
+      <div class="factory-row">
+        <div class="factory-block">
+          <h3>已建立的 Voting 合約</h3>
+          <button id="loadVotingsBtn">讀取所有 Voting</button>
+          <select id="votingSelect">
+            <option value="">（尚未選擇）</option>
+          </select>
+          <div id="currentVotingAddress" class="info-text">
+            目前使用的 Voting 合約：無
+          </div>
+          <!-- 顯示目前錢包在此場投票是否有投票資格 -->
+          <p id="voterEligibility" class="status-label"></p>
+          <div id="factoryStatus" class="status-label" style="margin-top: 10px;"></div>
+        </div>
+
+        <div class="factory-block">
+          <h3>建立新的 Voting</h3>
+          
+          <div class="time-grid">
+            <div>
+              <h4>開始時間 (start)</h4>
+              <label>Year <input id="startYear" type="number" /></label>
+              <label>Month <input id="startMonth" type="number" /></label>
+              <label>Day <input id="startDay" type="number" /></label>
+              <label>Hour <input id="startHour" type="number" /></label>
+              <label>Minute <input id="startMinute" type="number" /></label>
+            </div>
+            <div>
+              <h4>結束時間 (end)</h4>
+              <label>Year <input id="endYear" type="number" /></label>
+              <label>Month <input id="endMonth" type="number" /></label>
+              <label>Day <input id="endDay" type="number" /></label>
+              <label>Hour <input id="endHour" type="number" /></label>
+              <label>Minute <input id="endMinute" type="number" /></label>
+            </div>
+          </div>
+          <button id="createVotingBtn">建立新 Voting</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- BLOCK2 顯示目前角色（Creator or Voter）與投票狀態 -->
+    <section class="card">
+      <h2>投票資訊</h2>
+      <div class="info-row">
+        <div class="info-block">
+          <p>目前角色：<span id="roleLabel">未判定</span></p>
+          <p>合約 owner：<span id="ownerAddress">未知</span></p>
+        </div>
+        <div class="info-block">
+          <p>投票狀態：<span id="statusText">尚未讀取</span></p>
+          <p>時間資訊：</p>
+          <ul>
+            <li>開始時間：<span id="startTimeLabel">-</span></li>
+            <li>Commit 截止：<span id="commitEndLabel">-</span></li>
+            <li>結束時間：<span id="endTimeLabel">-</span></li>
+            <li>現在時間：<span id="currentTimeLabel">-</span></li>
+            <li>剩餘秒數：<span id="timeLeftLabel">-</span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- BLOCK3 Creator 介面（只有 owner 看到） -->
+    <section id="creatorPanel" class="card hidden">
+      <h2>Creator 介面</h2>
+
+      <div class="panel-row">
+        <!-- Candidate 管理 -->
+        <div class="panel-block">
+          <h3>候選人管理</h3>
+          <label>
+            新增候選人名稱：
+            <input type="text" id="candidateNameInput" />
+          </label>
+          <button id="addCandidateBtn">新增候選人</button>
+          <div id="candidateStatus" class="status-label"></div>
+
+          <!-- 手動刷新候選人列表 -->
+          <button id="refreshCandidatesBtn">重新載入候選人列表</button>
+
+          <h4>目前候選人列表</h4>
+          <ul id="candidateList"></ul>
+        </div>
+
+        <!-- Voter 匯入 -->
+        <div class="panel-block">
+          <h3>Voter 匯入</h3>
+          <p>請貼上 voter 地址，一行一個：</p>
+          <textarea id="voterListInput" rows="8" placeholder="0x1234...\n0xABCD...\n..."></textarea>
+          <button id="importVotersBtn">匯入 Voter 清單</button>
+          <div id="voterImportStatus" class="status-label"></div>
+
+          <h4>目前 Voter 列表</h4>
+          <ul id="voterList"></ul>
+        </div>
+      </div>
+        
+      <div class="panel-row">
+        <div class="panel-block">
+          <h3>公布結果</h3>
+          <button id="announceWinnerBtn">宣布得票結果</button>
+          <div id="winnerInfo" class="status-label"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- BLOCK4 Voter 介面 -->
+    <section id="voterPanel" class="card hidden">
+  <h2>Voter 介面</h2>
+
+  <!-- ✅ 新增：候選人列表（給 Voter 看） -->
+  <div class="panel-row">
+    <div class="panel-block">
+      <h3>候選人列表</h3>
+      <p>以下為目前候選人及其 index（由左到右為 0, 1, 2, ...）：</p>
+      <ul id="candidateListForVoter"></ul>
+    </div>
+  </div>
+
+  <div class="panel-row">
+    <div class="panel-block">
+      <h3>投票 (Commit)</h3>
+      <p>請先從候選人列表確認 candidateIndex：</p>
+      <label>
+        Candidate Index：
+        <input type="number" id="candidateIndex" />
+      </label>
+      <label>
+        Salt（任意字串或 hex）：
+        <input type="text" id="salt" />
+      </label>
+      <button id="commitBtn">Commit Vote</button>
+    </div>
+
+    <div class="panel-block">
+      <h3>揭露投票 (Reveal)</h3>
+      <p>請與 Commit 階段使用相同的 candidateIndex 與 salt：</p>
+      <label>
+        Candidate Index：
+        <input type="number" id="revealCandidateIndex" />
+      </label>
+      <label>
+        Salt：
+        <input type="text" id="revealSalt" />
+      </label>
+      <button id="revealBtn">Reveal Vote</button>
+    </div>
+  </div>
+
+  <div id="voterStatus" class="status-label"></div>
+</section>
+
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
